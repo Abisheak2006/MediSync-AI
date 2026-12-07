@@ -120,3 +120,36 @@ def render(session) -> None:
     else:
         st.info("No transfer currently satisfies all shortage, safety, expiry, and transport constraints.")
     _show_active_proposals(session)
+
+    closed_proposals = list(
+        session.scalars(
+            select(TransferProposal)
+            .where(TransferProposal.status.in_(["Completed", "Rejected"]))
+            .order_by(TransferProposal.updated_at.desc())
+            .limit(25)
+        )
+    )
+    st.markdown("#### Closed proposal history")
+    st.caption("Completed rows are simulated inventory records; they do not confirm a physical delivery.")
+    if closed_proposals:
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Closed at": item.updated_at,
+                        "From": item.donor.name,
+                        "To": item.recipient.name,
+                        "Medicine": item.medicine.name,
+                        "Batch": item.batch.batch_number if item.batch else "unavailable",
+                        "Units": item.quantity,
+                        "Status": item.status,
+                        "Reason": item.reason,
+                    }
+                    for item in closed_proposals
+                ]
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.info("No completed or rejected transfer proposals have been recorded.")

@@ -54,6 +54,25 @@ def adjust_batch_quantity(session: Session, batch_id: int, new_quantity: int) ->
     return batch
 
 
+def update_medicine_details(
+    session: Session,
+    medicine_id: int,
+    generic_name: str,
+    category: str,
+    unit: str,
+) -> Medicine:
+    if not generic_name.strip() or not category.strip() or not unit.strip():
+        raise ValueError("Generic name, category, and stock unit are required.")
+    medicine = session.get(Medicine, medicine_id)
+    if medicine is None:
+        raise ValueError("Medicine was not found.")
+    medicine.generic_name = generic_name.strip()
+    medicine.category = category.strip()
+    medicine.unit = unit.strip()
+    session.flush()
+    return medicine
+
+
 def record_consumption(
     session: Session,
     facility_id: int,

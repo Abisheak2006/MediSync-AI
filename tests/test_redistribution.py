@@ -75,13 +75,37 @@ def test_transport_capacity_and_recipient_storage_are_respected():
     assert proposal.recommended_quantity == 3
 
 
-def test_expired_batches_and_unreachable_facilities_are_excluded():
+def test_expired_batch_is_excluded_on_an_otherwise_feasible_route():
     donor = facility(
         1, "Donor", 200, 1, 2, 5,
         [TransferBatch(1, "EXPIRED", 50, TODAY - timedelta(days=1))],
     )
+    recipient = facility(2, "Recipient", 0, 2, 10, 5, latitude=11.01)
+    assert haversine_distance_km(donor.latitude, donor.longitude, recipient.latitude, recipient.longitude) < 300
+    assert recommend_transfers([donor, recipient], TODAY) == []
+
+
+def test_unreachable_facilities_are_excluded():
+    donor = facility(
+        1, "Donor", 200, 1, 2, 5,
+        [TransferBatch(1, "VALID", 50, TODAY + timedelta(days=90))],
+    )
     recipient = facility(2, "Recipient", 0, 2, 10, 5, latitude=15.0)
     assert recommend_transfers([donor, recipient], TODAY, max_distance_km=100) == []
+
+
+def test_batch_with_insufficient_shelf_life_for_transit_and_use_is_excluded():
+    donor = facility(
+        1,
+        "Donor",
+        200,
+        1,
+        2,
+        5,
+        [TransferBatch(1, "TOO-SOON", 30, TODAY + timedelta(days=1))],
+    )
+    recipient = facility(2, "Recipient", 0, 0.1, 5, 5, latitude=11.01)
+    assert recommend_transfers([donor, recipient], TODAY) == []
 
 
 def test_no_donor_or_no_shortage_means_no_proposal():

@@ -6,7 +6,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from database.models import Facility, FacilityMedicinePolicy, InventoryBatch, Medicine, Supplier
-from services.inventory_service import add_inventory_batch, adjust_batch_quantity, record_consumption
+from services.inventory_service import (
+    add_inventory_batch,
+    adjust_batch_quantity,
+    record_consumption,
+    update_medicine_details,
+)
 
 
 def render(session) -> None:
@@ -81,22 +86,39 @@ def render(session) -> None:
                         st.error("That medicine name already exists.")
 
     with catalogue_edit:
-        with st.form("edit_medicine"):
-            selected_medicine = st.selectbox("Medicine", medicines, format_func=lambda item: item.name)
-            edited_generic = st.text_input("Generic name", selected_medicine.generic_name)
-            category_choices = ["Analgesic", "Antibiotic", "Antihistamine", "Diabetes care", "Rehydration", "Supplement", "Respiratory", "Cardiovascular", "Other"]
-            edited_category = st.selectbox("Category", category_choices, index=category_choices.index(selected_medicine.category) if selected_medicine.category in category_choices else 8)
-            edited_unit = st.text_input("Stock unit", selected_medicine.unit)
-            if st.form_submit_button("Save medicine details"):
-                if not edited_generic.strip() or not edited_unit.strip():
-                    st.error("Generic name and stock unit are required.")
-                else:
-                    selected_medicine.generic_name = edited_generic.strip()
-                    selected_medicine.category = edited_category
-                    selected_medicine.unit = edited_unit.strip()
-                    session.commit()
-                    st.success("Medicine details updated.")
-                    st.rerun()
+        selected_medicine = st.selectbox("Medicine", medicines, format_func=lambda item: item.name, key="edit_medicine_id")
+        edited_generic = st.text_input(
+            "Generic name",
+            selected_medicine.generic_name,
+            key=f"edit_medicine_generic_{selected_medicine.id}",
+        )
+        category_choices = ["Analgesic", "Antibiotic", "Antihistamine", "Diabetes care", "Rehydration", "Supplement", "Respiratory", "Cardiovascular", "Other"]
+        edited_category = st.selectbox(
+            "Category",
+            category_choices,
+            index=category_choices.index(selected_medicine.category) if selected_medicine.category in category_choices else 8,
+            key=f"edit_medicine_category_{selected_medicine.id}",
+        )
+        edited_unit = st.text_input(
+            "Stock unit",
+            selected_medicine.unit,
+            key=f"edit_medicine_unit_{selected_medicine.id}",
+        )
+        if st.button("Save medicine details", key=f"save_medicine_{selected_medicine.id}"):
+            try:
+                update_medicine_details(
+                    session,
+                    selected_medicine.id,
+                    edited_generic,
+                    edited_category,
+                    edited_unit,
+                )
+                session.commit()
+                st.success("Medicine details updated.")
+                st.rerun()
+            except ValueError as error:
+                session.rollback()
+                st.error(str(error))
 
     st.subheader("Inventory actions")
     add_tab, update_tab, consume_tab = st.tabs(["Incoming batch", "Adjust quantity", "Record consumption"])
@@ -125,18 +147,28 @@ def render(session) -> None:
 
     with update_tab:
         if batches:
-            with st.form("adjust_inventory"):
-                chosen = st.selectbox("Batch", batches, format_func=lambda item: f"{facility_map[item.facility_id].name} · {medicine_map[item.medicine_id].name} · {item.batch_number}")
-                new_quantity = st.number_input("New available quantity", min_value=0, value=int(chosen.available_quantity), step=1)
-                if st.form_submit_button("Update quantity"):
-                    try:
-                        adjust_batch_quantity(session, chosen.id, int(new_quantity))
-                        session.commit()
-                        st.success("Batch quantity updated.")
-                        st.rerun()
-                    except ValueError as error:
-                        session.rollback()
-                        st.error(str(error))
+            chosen = st.selectbox(
+                "Batch",
+                batches,
+                format_func=lambda item: f"{facility_map[item.facility_id].name} · {medicine_map[item.medicine_id].name} · {item.batch_number}",
+                key="adjust_batch_id",
+            )
+            new_quantity = st.number_input(
+                "New available quantity",
+                min_value=0,
+                value=int(chosen.available_quantity),
+                step=1,
+                key=f"adjust_quantity_{chosen.id}",
+            )
+            if st.button("Update quantity", key=f"save_quantity_{chosen.id}"):
+                try:
+                    adjust_batch_quantity(session, chosen.id, int(new_quantity))
+                    session.commit()
+                    st.success("Batch quantity updated.")
+                    st.rerun()
+                except ValueError as error:
+                    session.rollback()
+                    st.error(str(error))
         else:
             st.info("There are no inventory batches to adjust.")
 

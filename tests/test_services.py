@@ -15,8 +15,13 @@ from services.analytics_service import (
     get_transfer_recommendations,
 )
 from services.gemini_service import build_ai_context, explain_decision
-from services.inventory_service import record_consumption
-from services.inventory_service import add_inventory_batch, delete_facility
+from services.inventory_service import (
+    add_inventory_batch,
+    adjust_batch_quantity,
+    delete_facility,
+    record_consumption,
+    update_medicine_details,
+)
 from services.report_service import csv_bytes
 from services.workflow_service import (
     create_procurement_proposal,
@@ -175,6 +180,39 @@ def test_transfer_completion_revalidates_current_donor_stock(session):
     assert chosen_batch.available_quantity == proposal.quantity
 
 
+def test_approved_redistribution_reduces_procurement_projection(session):
+    recipient = session.scalar(select(Facility).where(Facility.name == "Facility A"))
+    medicine = session.scalar(select(Medicine).where(Medicine.name == "Paracetamol"))
+    before = next(
+        row for row in get_procurement_recommendations(session, date.today())
+        if row["facility_id"] == recipient.id and row["medicine_id"] == medicine.id
+    )
+    recommendations = get_transfer_recommendations(session, date.today())
+    selected = [
+        item for item in recommendations
+        if item.donor_facility == "Facility B"
+        and item.recipient_facility == "Facility A"
+        and item.medicine == "Paracetamol"
+    ]
+    assert selected
+    save_transfer_recommendations(session, selected)
+    proposal = session.scalar(
+        select(TransferProposal).where(
+            TransferProposal.donor_facility_id == selected[0].donor_facility_id,
+            TransferProposal.recipient_facility_id == selected[0].recipient_facility_id,
+            TransferProposal.medicine_id == selected[0].medicine_id,
+            TransferProposal.status == "Recommended",
+        )
+    )
+    update_transfer_status(session, proposal.id, "Approved", date.today())
+    after = next(
+        row for row in get_procurement_recommendations(session, date.today())
+        if row["facility_id"] == recipient.id and row["medicine_id"] == medicine.id
+    )
+    assert after["projected_available_at_delivery"] > before["projected_available_at_delivery"]
+    assert after["suggested_purchase_quantity"] < before["suggested_purchase_quantity"]
+
+
 def test_local_ai_fallback_and_csv_report_use_calculated_data(session, monkeypatch):
     predictions = get_stockout_predictions(session, date.today())
     expiries = get_expiry_analysis(session, date.today())
@@ -227,3 +265,22 @@ def test_inventory_rejects_future_manufacturing_and_consumption_dates(session):
         add_inventory_batch(session, facility.id, medicine.id, "FUTURE", 10, date.today().replace(year=date.today().year + 1), date.today().replace(year=date.today().year + 2))
     with pytest.raises(ValueError, match="Consumption date"):
         record_consumption(session, facility.id, medicine.id, 1, date.today().replace(year=date.today().year + 1))
+
+
+def test_medicine_details_update_persists_by_record_id(session):
+    medicine = session.scalar(select(Medicine).where(Medicine.name == "Paracetamol"))
+    update_medicine_details(session, medicine.id, "Updated generic", "Analgesic", "tablets")
+    session.commit()
+    session.expire_all()
+    saved = session.get(Medicine, medicine.id)
+    assert saved.generic_name == "Updated generic"
+
+
+def test_batch_quantity_adjustment_rejects_negative_and_persists(session):
+    batch = session.scalar(select(InventoryBatch).order_by(InventoryBatch.id))
+    adjust_batch_quantity(session, batch.id, 0)
+    session.commit()
+    session.expire_all()
+    assert session.get(InventoryBatch, batch.id).available_quantity == 0
+    with pytest.raises(ValueError, match="cannot be negative"):
+        adjust_batch_quantity(session, batch.id, -1)
