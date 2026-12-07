@@ -1,0 +1,1 @@
+"""Deterministic simulated data for the MediSync AI demonstration."""
