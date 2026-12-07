@@ -29,7 +29,7 @@ MediSync AI keeps batch-level inventory and consumption history in a local SQLit
 
 ## Technology
 
-Python 3.11, Streamlit, Pandas, NumPy, Plotly, scikit-learn, SQLite, SQLAlchemy, python-dotenv, Google Gen AI Python SDK, and Pytest.
+Python 3.11+ locally (Python 3.12 on Community Cloud), Streamlit, Pandas, NumPy, Plotly, SQLite, SQLAlchemy, python-dotenv, and Google Gen AI Python SDK. Pytest and scikit-learn are development dependencies; the current forecasting baseline does not import or train a scikit-learn model.
 
 ## Architecture
 
@@ -71,7 +71,7 @@ The procurement engine projects usable stock through supplier lead time, subtrac
 
 ## Installation
 
-Requirements: Python 3.11 or newer, Git, and (for the container workflow) Docker.
+Requirements: Python 3.11 or newer and Git. Docker is optional for container testing.
 
 In PowerShell from the repository folder:
 
@@ -79,11 +79,29 @@ In PowerShell from the repository folder:
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
-To enable Gemini, put your API key in `.env` as `GEMINI_API_KEY=...`. The key is ignored by Git and is never displayed in the application. Gemini is optional; the local assistant remains available without it.
+For a runtime-only install, use `python -m pip install -r requirements.txt`. To enable Gemini locally, put your API key in `.env` as `GEMINI_API_KEY=...`. The key is ignored by Git and is never displayed in the application. Gemini is optional; the local assistant remains available without it.
+
+## Streamlit Community Cloud
+
+The Streamlit entrypoint is the repository-root `app.py`. To deploy the existing project:
+
+1. Push the committed project to the public GitHub repository.
+2. In [Streamlit Community Cloud](https://share.streamlit.io/), choose **Create app** and select `Abisheak2006/MediSync-AI`, branch `main`, and main file path `app.py`.
+3. In the app's advanced settings, select Python 3.11 to match the tested container runtime.
+4. If Gemini is needed, add the following in the Streamlit app's **Secrets** settings. Do not commit these values or create a secrets file in the repository.
+
+```toml
+GEMINI_API_KEY = "your-key"
+GEMINI_MODEL = "gemini-2.5-flash"
+```
+
+The key is optional. When it is absent or Gemini is unavailable, the assistant uses its local rule-based explanation fallback. A local `.env` file is not required on Community Cloud.
+
+The app initializes its schema and deterministic simulated data on the first run when the database has no facilities. Community Cloud's local filesystem is ephemeral; SQLite changes may not survive a rebuild, restart, or instance replacement. This setup is for a hackathon demonstration, not durable multi-user or production storage.
 
 ## Run Locally
 
@@ -93,9 +111,25 @@ streamlit run app.py
 
 On first launch, MediSync AI creates `data/medisync.db` and seeds the simulated records. Later starts reuse the database. Use **Settings → Reset demo data** only when you want to restore the initial scenario.
 
+## Streamlit Community Cloud
+
+1. In Streamlit Community Cloud, create an app from the public `Abisheak2006/MediSync-AI` repository, branch `main`, and entrypoint `app.py`.
+2. Open **Advanced settings** and select Python **3.12**. Community Cloud currently defaults to Python 3.12 and uses this setting for the app runtime; no `runtime.txt` is needed.
+3. Optionally add Gemini credentials in the app's **Secrets** panel (TOML format):
+
+```toml
+GEMINI_API_KEY = "your-key"
+GEMINI_MODEL = "gemini-2.5-flash"
+```
+
+The app also accepts these values as environment variables. Do not commit credentials or add `.env` to the repository. Without a Gemini key, the local explanation fallback remains active.
+
+The app initializes the SQLite schema and seeds simulated demo data on a fresh instance. Community Cloud storage is ephemeral, so SQLite changes may not survive restarts or instance replacement; this deployment is for demonstration, not durable production use.
+
 ## Tests
 
 ```powershell
+python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 

@@ -2,6 +2,23 @@ import json
 import os
 
 
+def get_runtime_setting(name: str, default: str = "") -> str:
+    environment_value = os.getenv(name, "").strip()
+    if environment_value:
+        return environment_value
+    try:
+        import streamlit as st
+
+        secret_value = st.secrets.get(name, default)
+    except Exception:
+        return default
+    return str(secret_value).strip() if secret_value is not None else default
+
+
+def gemini_is_configured() -> bool:
+    return bool(get_runtime_setting("GEMINI_API_KEY"))
+
+
 def build_ai_context(predictions, expiries, transfers, procurement) -> dict:
     high_risk = [
         {
@@ -121,7 +138,7 @@ def local_explanation(question: str, context: dict) -> str:
 
 
 def explain_decision(question: str, context: dict) -> tuple[str, str]:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    api_key = get_runtime_setting("GEMINI_API_KEY")
     if not api_key:
         return local_explanation(question, context), "Local fallback"
 
@@ -137,7 +154,7 @@ def explain_decision(question: str, context: dict) -> tuple[str, str]:
 
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
-            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            model=get_runtime_setting("GEMINI_MODEL", "gemini-2.5-flash"),
             contents=prompt,
         )
         text = (response.text or "").strip()

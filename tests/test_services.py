@@ -14,7 +14,12 @@ from services.analytics_service import (
     get_stockout_predictions,
     get_transfer_recommendations,
 )
-from services.gemini_service import build_ai_context, explain_decision
+from services.gemini_service import (
+    build_ai_context,
+    explain_decision,
+    gemini_is_configured,
+    get_runtime_setting,
+)
 from services.inventory_service import (
     add_inventory_batch,
     adjust_batch_quantity,
@@ -226,6 +231,31 @@ def test_local_ai_fallback_and_csv_report_use_calculated_data(session, monkeypat
     report = csv_bytes(session, "Stockout predictions", date.today()).decode("utf-8")
     assert "report_generated_on" in report
     assert "Paracetamol" in report
+
+
+def test_gemini_configuration_reads_streamlit_secrets(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setitem(
+        sys.modules,
+        "streamlit",
+        SimpleNamespace(secrets={"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "test-model"}),
+    )
+    assert get_runtime_setting("GEMINI_API_KEY") == "test-key"
+    assert get_runtime_setting("GEMINI_MODEL", "gemini-2.5-flash") == "test-model"
+    assert gemini_is_configured()
+
+
+def test_environment_variables_override_streamlit_secrets(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    monkeypatch.setitem(sys.modules, "streamlit", SimpleNamespace(secrets={"GEMINI_API_KEY": "secret-key"}))
+    monkeypatch.setenv("GEMINI_API_KEY", "environment-key")
+    assert get_runtime_setting("GEMINI_API_KEY") == "environment-key"
 
 
 def test_procurement_proposal_can_be_approved_or_rejected(session):

@@ -1,10 +1,8 @@
-import os
-from pathlib import Path
-
 import streamlit as st
 
 from data.sample_data import reset_demo_data
 from database.connection import DATABASE_URL, DEFAULT_DATABASE_PATH
+from services.gemini_service import gemini_is_configured
 
 
 def render(session) -> None:
@@ -16,9 +14,9 @@ def render(session) -> None:
     st.write("All included facility, inventory, supplier, and consumption records are generated demonstration data. No patient information is collected.")
 
     st.subheader("AI configuration")
-    configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    configured = gemini_is_configured()
     st.write("Gemini API: Configured" if configured else "Gemini API: Not configured; local explanation fallback is available")
-    st.caption("Set GEMINI_API_KEY in your local .env file. The key is never displayed in this interface.")
+    st.caption("Configure GEMINI_API_KEY in Streamlit secrets or as an environment variable. The key is never displayed in this interface.")
 
     st.subheader("Demo data")
     st.warning("Resetting demo data removes current application records from this local SQLite database and restores the deterministic sample dataset.")

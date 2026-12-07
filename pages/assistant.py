@@ -6,7 +6,7 @@ from services.analytics_service import (
     get_stockout_predictions,
     get_transfer_recommendations,
 )
-from services.gemini_service import build_ai_context, explain_decision
+from services.gemini_service import build_ai_context, explain_decision, gemini_is_configured
 
 
 SUGGESTED_QUESTIONS = [
@@ -26,7 +26,7 @@ def render(session) -> None:
     transfers = get_transfer_recommendations(session)
     procurement = get_procurement_recommendations(session)
     context = build_ai_context(predictions, expiries, transfers, procurement)
-    if not __import__("os").getenv("GEMINI_API_KEY", "").strip():
+    if not gemini_is_configured():
         st.info("Gemini is not configured. The local rule-based explanation service is active.")
     st.warning("Simulated inventory decision support only. Recommendations require authorised human review and are not clinical advice.")
 
